@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clock Drawing Test</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <script src="static/p5.min.js"></script>
+</head>
+<body>
+    <h1>Parkinson's Disease Clock Drawing Test</h1>
+    <div id="canvasContainer"></div>
+    <div id="uploadSection">
+        <input type="file" id="imageUpload" accept="image/*">
+        <button onclick="processImage()">Process Uploaded Image</button>
+    </div>
+    <div id="controls">
+        <button onclick="clearCanvas()">Clear Canvas</button>
+        <button onclick="processDrawing()">Analyze Drawing</button>
+    </div>
+    <div id="results">Results will appear here...</div>
+    <script>
+        let canvas, uploadedImage;
+        function setup() {
+            canvas = createCanvas(400, 400);
+            canvas.parent('canvasContainer');
+            background(255);
+        }
+        function draw() {
+            if (mouseIsPressed) {
+                stroke(0);
+                strokeWeight(2);
+                line(mouseX, mouseY, pmouseX, pmouseY);
+            }
+        }
+        function clearCanvas() {
+            background(255);
+        }
+        function dataURLtoBlob(dataurl) {
+            let arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1],
+                bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+            while (n--) {
+                u8arr[n] = bstr.charCodeAt(n);
+            }
+            return new Blob([u8arr], {type: mime});
+        }
+        async function processDrawing() {
+            let dataUrl = canvas.elt.toDataURL('image/jpeg');
+            let formData = new FormData();
+            formData.append('image', dataURLtoBlob(dataUrl), 'drawing.jpg');
+            try {
+                let response = await fetch('http://localhost:5000/process_image', {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                let data = await response.json();
+                if (data.error) {
+                    document.getElementById('results').innerText = `Error: ${data.error}`;
+                } else {
+                    let result = data.result[0];
+                    let topClass = result.top_class || 'Unknown';
+                    let topConfidence = (result.top_confidence * 100).toFixed(2) + '%';
+                    let resultText = `Top Prediction: ${topClass} (${topConfidence})\n\nDetails:\n`;
+                    for (let [cls, pred] of Object.entries(result.predictions.predictions)) {
+                        resultText += `${cls}: ${(pred.confidence * 100).toFixed(2)}%\n`;
+                    }
+                    document.getElementById('results').innerText = resultText;
+                }
+            } catch (e) {
+                document.getElementById('results').innerText = `Error: ${e.message}`;
+                console.error('Fetch error:', e);
+            }
+        }
+        async function processImage() {
+            let input = document.getElementById('imageUpload');
+            if (input.files && input.files[0]) {
+                let formData = new FormData();
+                formData.append('image', input.files[0]);
+                uploadedImage = loadImage(URL.createObjectURL(input.files[0]), () => {
+                    uploadedImage.resize(400, 400);
+                    image(uploadedImage, 0, 0);
+                });
+                try {
+                    let response = await fetch('http://localhost:5000/process_image', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    let data = await response.json();
+                    if (data.error) {
+                        document.getElementById('results').innerText = `Error: ${data.error}`;
+                    } else {
+                        let result = data.result[0];
+                        let topClass = result.top_class || 'Unknown';
+                        let topConfidence = (result.top_confidence * 100).toFixed(2) + '%';
+                        let resultText = `Top Prediction: ${topClass} (${topConfidence})\n\nDetails:\n`;
+                        for (let [cls, pred] of Object.entries(result.predictions.predictions)) {
+                            resultText += `${cls}: ${(pred.confidence * 100).toFixed(2)}%\n`;
+                        }
+                        document.getElementById('results').innerText = resultText;
+                    }
+                } catch (e) {
+                    document.getElementById('results').innerText = `Error: ${e.message}`;
+                    console.error('Fetch error:', e);
+                }
+            }
+        }
+    </script>
+</body>
+</html>

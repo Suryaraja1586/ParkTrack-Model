@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+temp/
+
+# IDE
+.vscode/
+.idea/
+
+# Misc
+*.log
+.DS_Store
